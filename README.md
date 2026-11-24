@@ -31,10 +31,4 @@ La taille maximale côté interface est de 50 Mo, comme la valeur par défaut de
 npm run build
 ```
 
-## Tests
-
-```powershell
-npm test
-```
-
 Le dossier de sortie est `dist/`. En production, configurez le serveur web pour transmettre `/support-ticket` à l’API SmartHelp.
