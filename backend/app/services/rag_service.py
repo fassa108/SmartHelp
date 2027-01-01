@@ -4,8 +4,9 @@ Recherche documentaire dans la FAQ interne.
 """
 
 import os
+import tempfile
 from langchain_chroma import Chroma
-from langchain_community.embeddings import HuggingFaceEmbeddings
+from app.services.embeddings import OnnxEmbeddings
 from app.config import settings
 
 
@@ -22,18 +23,16 @@ class RAGService:
 
     def _initialize(self):
         """Initialise ChromaDB avec la FAQ."""
-        persist_dir = "app/data/chroma_db"
+        # En production, seul le dossier temporaire est accessible en écriture
+        persist_dir = os.path.join(tempfile.gettempdir(), "chroma_db")
         
-        embeddings = HuggingFaceEmbeddings(
-            model_name=settings.EMBEDDING_MODEL
+        embeddings = OnnxEmbeddings()
+        
+        self._vector_store = Chroma(
+            persist_directory=persist_dir,
+            embedding_function=embeddings
         )
-        
-        if os.path.exists(persist_dir) and os.listdir(persist_dir):
-            self._vector_store = Chroma(
-                persist_directory=persist_dir,
-                embedding_function=embeddings
-            )
-        else:
+        if not self._vector_store.get(limit=1)["ids"]:
             self._create_chromadb(embeddings, persist_dir)
         
         self._retriever = self._vector_store.as_retriever(

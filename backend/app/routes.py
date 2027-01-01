@@ -1,9 +1,15 @@
+import logging
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException
+from groq import APIStatusError, RateLimitError
 from typing import Optional
 from app.models.schemas import TicketResponse
 from app.core.orchestrator import Orchestrator
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Support Tickets"])
+# Routes de test : actives seulement avec DEBUG=true (voir main.py)
+test_router = APIRouter(prefix="/test", tags=["Tests"])
+MAX_DESCRIPTION = 5000
 orchestrator = None
 
 
@@ -21,28 +27,26 @@ async def create_support_ticket(
     image: Optional[UploadFile] = File(None),
     description: Optional[str] = Form(None)
 ):
+    description = (description or "").strip() or None
     if not audio and not image and not description:
         raise HTTPException(400, "Au moins un fichier ou une description est requis")
+    if description and len(description) > MAX_DESCRIPTION:
+        raise HTTPException(413, f"Message trop long (maximum {MAX_DESCRIPTION} caractères)")
 
     try:
-        result = await get_orchestrator().process(audio, image, description)
-        
-        return TicketResponse(
-            transcription=result["transcription"],
-            description_image=result["image_diagnostic"],
-            rag_rule=result["rag_rule"],
-            ticket_status=result["ticket_status"],
-            confidence=result["confidence"],
-            reasoning=result["reasoning"]
-        )
-
+        return TicketResponse(**await get_orchestrator().process(audio, image, description))
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(500, f"Erreur interne : {str(e)}")
+    except RateLimitError:
+        raise HTTPException(503, "Le service est très sollicité. Réessayez dans une minute.")
+    except Exception as error:
+        # Le détail reste dans les journaux du serveur, sans le contenu de la réclamation
+        code = error.status_code if isinstance(error, APIStatusError) else ""
+        logger.error("Analyse impossible : %s %s", type(error).__name__, code)
+        raise HTTPException(500, "L'analyse a échoué. Réessayez dans un instant.")
 
 
-@router.post("/test/audio")
+@test_router.post("/audio")
 async def test_audio(audio: UploadFile = File(...)):
     """
     Teste uniquement le service audio (Whisper).
@@ -66,7 +70,7 @@ async def test_audio(audio: UploadFile = File(...)):
         return {"success": False, "error": str(e)}
 
 
-@router.post("/test/image")
+@test_router.post("/image")
 async def test_image(image: UploadFile = File(...)):
     """
     Teste uniquement le service vision (description d'image).
@@ -90,7 +94,7 @@ async def test_image(image: UploadFile = File(...)):
         return {"success": False, "error": str(e)}
 
 
-@router.post("/test/rag")
+@test_router.post("/rag")
 async def test_rag(question: str):
     """
     Teste uniquement le service RAG.
@@ -110,8 +114,9 @@ async def test_rag(question: str):
         return {"success": False, "error": str(e)}
 
 
-@router.post("/test/diagnostic")
+@test_router.post("/diagnostic")
 async def test_diagnostic(
+    description: Optional[str] = None,
     transcription: Optional[str] = None,
     description_image: Optional[str] = None,
     rag_rule: Optional[str] = None
@@ -124,6 +129,7 @@ async def test_diagnostic(
         
         service = DiagnosticService()
         result = service.diagnostiquer(
+            description=description,
             transcription=transcription,
             description_image=description_image,
             rag_rule=rag_rule

@@ -8,10 +8,11 @@ Ce projet fournit une API FastAPI qui reçoit un audio, une image et/ou une desc
 
 ## Caractéristiques
 
-- Transcription audio (Whisper)
-- Analyse d'image (description / diagnostic)
+- Transcription audio (Whisper, via Groq)
+- Analyse d'image (description et défauts visibles, modèle de vision via Groq)
 - Recherche augmentée par récupération (RAG) sur la FAQ locale
 - Diagnostic / recommandation via un LLM externe (clé GROQ)
+- Historique des réclamations dans PostgreSQL
 - Points d'entrée d'API pour tests unitaires des services
 
 ## Structure du projet
@@ -21,6 +22,7 @@ Ce projet fournit une API FastAPI qui reçoit un audio, une image et/ou une desc
 - [app/routes.py](app/routes.py) : routes exposées (endpoint principal `/support-ticket` et endpoints de test)
 - [app/config.py](app/config.py) : configuration via `.env` et `pydantic-settings`
 - [app/services/](app/services/) : implémentations des services (audio, vision, rag, diagnostic)
+- [app/database.py](app/database.py) : table des réclamations (PostgreSQL, SQLAlchemy)
 - [app/core/](app/core/) : orchestrateur qui compose les services
 - [app/data/](app/data/) : données projet (ex. `faq.txt`, base Chroma)
 - `requirements.txt` : dépendances Python
@@ -48,7 +50,10 @@ Les paramètres sont gérés par `app/config.py` et peuvent être fournis via un
 - `GROQ_API_KEY` : clé API pour le service LLM externe (si utilisé)
 - `GROQ_MODEL` : modèle Groq utilisé pour le diagnostic (par défaut `openai/gpt-oss-120b`)
 - `PORT` : port d'exécution (par défaut `8000`)
-- `INFERENCE_DEVICE` : `cpu` ou `cuda` selon le runtime
+- `WHISPER_MODEL` : modèle de transcription (par défaut `whisper-large-v3-turbo`)
+- `VISION_MODEL` : modèle de vision (par défaut `qwen/qwen3.8-27b`, encore en préversion chez Groq)
+- `DATABASE_URL` : adresse de connexion PostgreSQL (facultative)
+- `DEBUG` : `true` pour activer les endpoints `/test/*` (désactivés par défaut)
 
 Créer un fichier `.env` minimal si nécessaire :
 
@@ -85,7 +90,7 @@ Exemple d'envoi d'un fichier audio :
 curl -X POST "http://localhost:8000/support-ticket" -F "audio=@/chemin/vers/audio.mp3" -F "description=Problème vocal"
 ```
 
-Endpoints de test (unitaires pour chaque service) :
+Endpoints de test (unitaires pour chaque service, actifs seulement avec `DEBUG=true`) :
 
 - `POST /test/audio` : teste uniquement le service audio
 - `POST /test/image` : teste uniquement le service vision
@@ -96,6 +101,7 @@ Endpoints de test (unitaires pour chaque service) :
 
 La réponse principale est définie par `app/models/schemas.py` (`TicketResponse`) et contient :
 
+- `ticket_id` : numéro de la réclamation, si elle a été enregistrée
 - `transcription` : transcription audio (optionnel)
 - `description_image` : description / diagnostic image (optionnel)
 - `rag_rule` : résultat de la recherche RAG (optionnel)
@@ -105,7 +111,9 @@ La réponse principale est définie par `app/models/schemas.py` (`TicketResponse
 
 ## Données & persistance
 
-Le dossier `app/data/` contient les ressources locales (ex. `faq.txt`) et la base Chroma sous `app/data/chroma_db/`.
+Le dossier `app/data/` contient les ressources locales (ex. `faq.txt`). La FAQ est indexée par ChromaDB, dans le dossier temporaire du serveur, à la première réclamation ; le modèle d'embeddings est téléchargé à ce moment-là.
+
+Chaque réclamation est enregistrée dans la table `smarthelp.tickets` : textes, statut, confiance, explication et date. Les photos et les fichiers audio ne sont pas conservés.
 
 ## Tests et développement
 

@@ -32,6 +32,11 @@ let mediaStream = null
 let recordingTimer = null
 let recordedChunks = []
 
+// Le serveur accepte 4,5 Mo par envoi : on allège les fichiers avant de les transmettre
+const AUDIO_SAMPLE_RATE = 16000
+const MAX_RECORDING_SECONDS = 90
+const MAX_IMAGE_SIDE = 1280
+
 const canSubmit = computed(
   () =>
     Boolean(
@@ -109,10 +114,39 @@ function writeString(view, offset, value) {
   }
 }
 
+// Convertit en mono 16 kHz, le format attendu par Whisper
+async function resampleAudio(audioBuffer) {
+  const frameCount = Math.max(1, Math.ceil(audioBuffer.duration * AUDIO_SAMPLE_RATE))
+  const offlineContext = new OfflineAudioContext(1, frameCount, AUDIO_SAMPLE_RATE)
+  const source = offlineContext.createBufferSource()
+  source.buffer = audioBuffer
+  source.connect(offlineContext.destination)
+  source.start()
+  return offlineContext.startRendering()
+}
+
+async function compressImage(file) {
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  const context = canvas.getContext('2d')
+  context.fillStyle = '#fff'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
+  if (!blob) throw new Error('Image illisible')
+  return new File([blob], 'photo.jpg', { type: 'image/jpeg' })
+}
+
 async function convertToWav(blob) {
   const audioContext = new AudioContext()
   try {
-    const audioBuffer = await audioContext.decodeAudioData(await blob.arrayBuffer())
+    const audioBuffer = await resampleAudio(
+      await audioContext.decodeAudioData(await blob.arrayBuffer()),
+    )
     const channelCount = audioBuffer.numberOfChannels
     const bytesPerSample = 2
     const dataLength = audioBuffer.length * channelCount * bytesPerSample
@@ -194,6 +228,7 @@ async function startRecording() {
     recordingSeconds.value = 0
     recordingTimer = window.setInterval(() => {
       recordingSeconds.value += 1
+      if (recordingSeconds.value >= MAX_RECORDING_SECONDS) stopRecording()
     }, 1000)
   } catch {
     releaseMediaStream()
@@ -226,11 +261,6 @@ async function submitRequest() {
     return
   }
 
-  const formData = new FormData()
-  if (text) formData.append('description', text)
-  if (image) formData.append('image', image)
-  if (audio) formData.append('audio', audio, audio.name)
-
   lastSubmission.value = {
     text,
     imageName: image?.name ?? '',
@@ -241,6 +271,16 @@ async function submitRequest() {
   errorMessage.value = ''
 
   try {
+    const formData = new FormData()
+    if (text) formData.append('description', text)
+    if (image) {
+      const photo = await compressImage(image).catch(() => {
+        throw new Error('Cette image est illisible. Essayez avec une autre photo.')
+      })
+      formData.append('image', photo)
+    }
+    if (audio) formData.append('audio', audio, audio.name)
+
     const response = await fetch('/support-ticket', {
       method: 'POST',
       body: formData,
@@ -248,7 +288,7 @@ async function submitRequest() {
     const contentType = response.headers.get('content-type') ?? ''
     const payload = contentType.includes('application/json')
       ? await response.json()
-      : { detail: await response.text() }
+      : { detail: response.status === 413 ? 'Fichiers trop lourds. Envoyez un vocal plus court.' : '' }
 
     if (!response.ok) {
       const detail = payload.detail
@@ -263,7 +303,7 @@ async function submitRequest() {
   } catch (error) {
     errorMessage.value =
       error instanceof TypeError
-        ? 'Impossible de joindre SmartHelp. Vérifiez que l’API fonctionne sur le port 8000.'
+        ? 'Impossible de joindre SmartHelp. Vérifiez votre connexion puis réessayez.'
         : error.message || 'Une erreur est survenue pendant le traitement.'
   } finally {
     isSending.value = false
@@ -372,7 +412,7 @@ onBeforeUnmount(() => {
               </span>
               <div>
                 <strong>Analyse terminée</strong>
-                <span class="result-subtitle">Voici le résultat de votre demande</span>
+                <span class="result-subtitle">{{ result.ticket_id ? `Réclamation n° ${result.ticket_id}` : 'Voici le résultat de votre demande' }}</span>
               </div>
             </div>
 
@@ -442,7 +482,7 @@ onBeforeUnmount(() => {
             </div>
             <div v-if="isRecording" class="recording-indicator d-inline-flex align-items-center gap-2 border rounded-3 px-2 py-2" role="status">
               <span class="recording-dot"></span>
-              Enregistrement en cours · {{ formatDuration(recordingSeconds) }}
+              Enregistrement en cours · {{ formatDuration(recordingSeconds) }} / {{ formatDuration(MAX_RECORDING_SECONDS) }}
             </div>
           </div>
 
@@ -513,7 +553,7 @@ onBeforeUnmount(() => {
 
       <footer class="page-footer d-flex justify-content-between gap-3">
         <span>SmartHelp</span>
-        <span>Vos informations sont utilisées uniquement pour traiter votre demande.</span>
+        <span>Votre demande est analysée par une IA et son texte est enregistré. Évitez les données sensibles.</span>
       </footer>
     </main>
   </div>

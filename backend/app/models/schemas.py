@@ -2,6 +2,7 @@ from pydantic import BaseModel
 from typing import Optional
 
 class TicketResponse(BaseModel):
+    ticket_id: Optional[int] = None
     transcription: Optional[str] = None
     description_image: Optional[str] = None 
     rag_rule: Optional[str] = None
