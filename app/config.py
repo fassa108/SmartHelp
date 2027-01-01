@@ -4,6 +4,7 @@ Configuration centralisée — toutes les variables d'environnement du projet.
 
 import os
 from dotenv import load_dotenv
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 load_dotenv()
 class Settings(BaseSettings):
@@ -24,6 +25,17 @@ class Settings(BaseSettings):
     # RAG 
     FAQ_PATH: str = "app/data/faq.txt"
     TOP_K_RESULTS: int = 1
+
+    @field_validator("DEBUG", mode="before")
+    @classmethod
+    def parse_debug_mode(cls, value):
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            if normalized in {"release", "production", "prod"}:
+                return False
+            if normalized in {"development", "dev"}:
+                return True
+        return value
     
     # Device
     INFERENCE_DEVICE: str = "cpu"

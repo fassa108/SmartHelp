@@ -4,7 +4,15 @@ from app.models.schemas import TicketResponse
 from app.core.orchestrator import Orchestrator
 
 router = APIRouter(tags=["Support Tickets"])
-orchestrator = Orchestrator()
+orchestrator = None
+
+
+def get_orchestrator() -> Orchestrator:
+    """Charge les services IA à la première réclamation, pas au démarrage de l'API."""
+    global orchestrator
+    if orchestrator is None:
+        orchestrator = Orchestrator()
+    return orchestrator
 
 
 @router.post("/support-ticket", response_model=TicketResponse)
@@ -17,11 +25,11 @@ async def create_support_ticket(
         raise HTTPException(400, "Au moins un fichier ou une description est requis")
 
     try:
-        result = await orchestrator.process(audio, image, description)
+        result = await get_orchestrator().process(audio, image, description)
         
         return TicketResponse(
             transcription=result["transcription"],
-            image_diagnostic=result["image_diagnostic"],
+            description_image=result["image_diagnostic"],
             rag_rule=result["rag_rule"],
             ticket_status=result["ticket_status"],
             confidence=result["confidence"],
