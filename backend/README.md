@@ -46,6 +46,7 @@ pip install -r requirements.txt
 Les paramètres sont gérés par `app/config.py` et peuvent être fournis via un fichier `.env` dans le dossier `backend`. Variables importantes :
 
 - `GROQ_API_KEY` : clé API pour le service LLM externe (si utilisé)
+- `GROQ_MODEL` : modèle Groq utilisé pour le diagnostic (par défaut `openai/gpt-oss-120b`)
 - `PORT` : port d'exécution (par défaut `8000`)
 - `INFERENCE_DEVICE` : `cpu` ou `cuda` selon le runtime
 

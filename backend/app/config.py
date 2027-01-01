@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     VLM_MODEL: str = "Qwen/Qwen2-VL-2B-Instruct"
     EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
     GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
+    GROQ_MODEL: str = "openai/gpt-oss-120b"
     
     # RAG 
     FAQ_PATH: str = "app/data/faq.txt"
