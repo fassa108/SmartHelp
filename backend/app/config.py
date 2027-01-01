@@ -4,6 +4,7 @@ Configuration centralisée — toutes les variables d'environnement du projet.
 
 import os
 from dotenv import load_dotenv
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 load_dotenv()
 class Settings(BaseSettings):
@@ -20,16 +21,28 @@ class Settings(BaseSettings):
     VLM_MODEL: str = "Qwen/Qwen2-VL-2B-Instruct"
     EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
     GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
+    GROQ_MODEL: str = "openai/gpt-oss-120b"
     
     # RAG 
     FAQ_PATH: str = "app/data/faq.txt"
-    TOP_K_RESULTS: int = 3
+    TOP_K_RESULTS: int = 1
+
+    @field_validator("DEBUG", mode="before")
+    @classmethod
+    def parse_debug_mode(cls, value):
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            if normalized in {"release", "production", "prod"}:
+                return False
+            if normalized in {"development", "dev"}:
+                return True
+        return value
     
     # Device
     INFERENCE_DEVICE: str = "cpu"
     
     # Types MIME autorisés
-    ALLOWED_AUDIO_TYPES: set = {"audio/mpeg", "audio/wav", "audio/wave", "audio/x-wav"}
+    ALLOWED_AUDIO_TYPES: set = {"audio/mpeg", "audio/wav", "audio/wave", "audio/webm", "audio/x-wav"}
     ALLOWED_IMAGE_TYPES: set = {"image/png", "image/jpeg", "image/jpg", "image/bmp", "image/webp"}
     
     @property

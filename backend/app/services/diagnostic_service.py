@@ -38,7 +38,7 @@ class DiagnosticService:
 
         try:
             response = self._client.chat.completions.create(
-                model="llama-3.3-70b-versatile",
+                model=settings.GROQ_MODEL,
                 messages=[
                     {
                         "role": "system",
@@ -52,7 +52,9 @@ class DiagnosticService:
                     {"role": "user", "content": prompt}
                 ],
                 temperature=0.1,
-                max_tokens=200
+                # Le modèle raisonne avant de répondre : il lui faut plus de tokens
+                reasoning_effort="low",
+                max_completion_tokens=1024
             )
 
             content = response.choices[0].message.content.strip()
