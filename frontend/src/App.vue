@@ -60,8 +60,8 @@ const statusClass = computed(() => {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
 
-  if (status.includes('rembours')) return 'status-approved'
-  if (status.includes('refus')) return 'status-rejected'
+  if (status.startsWith('non ') || status.includes('refus')) return 'status-rejected'
+  if (/rembours|echange|expedition|dedommagement/.test(status)) return 'status-approved'
   return 'status-review'
 })
 
