@@ -4,13 +4,13 @@ Interface Vue 3 minimaliste pour envoyer une réclamation à l’API SmartHelp. 
 
 ## Démarrage local
 
-1. Depuis le dossier `SmartHelp`, démarrer l’API :
+1. Depuis le dossier `backend`, démarrer l’API :
 
    ```powershell
    uvicorn app.main:app --reload --port 8000
    ```
 
-2. Dans un autre terminal, depuis le dossier `SmartHelp-frontend`, installer les dépendances et démarrer l’interface :
+2. Dans un autre terminal, depuis le dossier `frontend`, installer les dépendances et démarrer l’interface :
 
    ```powershell
    npm install

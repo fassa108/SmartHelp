@@ -27,7 +27,7 @@ Ce projet fournit une API FastAPI qui reçoit un audio, une image et/ou une desc
 
 ## Installation
 
-1. Cloner le dépôt et se placer à la racine du projet.
+1. Cloner le dépôt et se placer dans le dossier `backend`.
 2. Créer et activer un environnement virtuel :
 
 ```bash
@@ -43,7 +43,7 @@ pip install -r requirements.txt
 
 ## Configuration
 
-Les paramètres sont gérés par `app/config.py` et peuvent être fournis via un fichier `.env` à la racine. Variables importantes :
+Les paramètres sont gérés par `app/config.py` et peuvent être fournis via un fichier `.env` dans le dossier `backend`. Variables importantes :
 
 - `GROQ_API_KEY` : clé API pour le service LLM externe (si utilisé)
 - `PORT` : port d'exécution (par défaut `8000`)
