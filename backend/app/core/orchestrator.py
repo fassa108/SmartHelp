@@ -2,10 +2,13 @@
 Orchestrateur du pipeline de traitement des réclamations.
 """
 
+import logging
+from pathlib import Path
 from threading import Lock
 from typing import Optional
 from fastapi import UploadFile
 from fastapi.concurrency import run_in_threadpool
+from app.config import settings
 from app.database import enregistrer_ticket
 from app.services.audio_service import AudioService
 from app.services.vision_service import VisionService
@@ -16,6 +19,8 @@ from app.utils.validators import (
     validate_image_file,
     read_file_within_limit
 )
+
+logger = logging.getLogger(__name__)
 
 
 class Orchestrator:
@@ -28,10 +33,16 @@ class Orchestrator:
 
     def _rechercher_regles(self, question: str) -> list:
         """Ouvre la base Chroma à la première recherche, puis l'interroge."""
-        with self._rag_lock:
-            if self._rag_service is None:
-                self._rag_service = RAGService()
-        return self._rag_service.query(question, top_k=3)
+        try:
+            with self._rag_lock:
+                if self._rag_service is None:
+                    self._rag_service = RAGService()
+            return self._rag_service.query(question, top_k=3)
+        except Exception as error:
+            # La FAQ est courte : sans recherche, le LLM la reçoit en entier
+            detail = getattr(error, "strerror", None) or ""
+            logger.error("Recherche Chroma impossible : %s %s", type(error).__name__, detail)
+            return [Path(settings.FAQ_PATH).read_text(encoding="utf-8")]
 
     async def process(
         self,

@@ -3,8 +3,6 @@ Service RAG avec ChromaDB
 Recherche documentaire dans la FAQ interne.
 """
 
-import os
-import tempfile
 from langchain_chroma import Chroma
 from app.services.embeddings import OnnxEmbeddings
 from app.config import settings
@@ -17,30 +15,23 @@ class RAGService:
 
     def __new__(cls):
         if cls._instance is None:
-            cls._instance = super().__new__(cls)
-            cls._instance._initialize()
+            instance = super().__new__(cls)
+            instance._initialize()
+            # Gardée seulement si l'initialisation a réussi
+            cls._instance = instance
         return cls._instance
 
     def _initialize(self):
         """Initialise ChromaDB avec la FAQ."""
-        # En production, seul le dossier temporaire est accessible en écriture
-        persist_dir = os.path.join(tempfile.gettempdir(), "chroma_db")
-        
         embeddings = OnnxEmbeddings()
-        
-        self._vector_store = Chroma(
-            persist_directory=persist_dir,
-            embedding_function=embeddings
-        )
-        if not self._vector_store.get(limit=1)["ids"]:
-            self._create_chromadb(embeddings, persist_dir)
+        self._create_chromadb(embeddings)
         
         self._retriever = self._vector_store.as_retriever(
             search_kwargs={"k": settings.TOP_K_RESULTS}
         )
 
-    def _create_chromadb(self, embeddings, persist_dir):
-        """Cree et indexe ChromaDB a partir du fichier FAQ."""
+    def _create_chromadb(self, embeddings):
+        """Cree et indexe ChromaDB (en memoire) a partir du fichier FAQ."""
         with open(settings.FAQ_PATH, "r", encoding="utf-8") as f:
             content = f.read()
         
@@ -48,8 +39,7 @@ class RAGService:
         
         self._vector_store = Chroma.from_texts(
             texts=chunks,
-            embedding=embeddings,
-            persist_directory=persist_dir
+            embedding=embeddings
         )
 
     def _extract_sections(self, content: str) -> list:

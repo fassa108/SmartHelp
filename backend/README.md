@@ -111,7 +111,7 @@ La réponse principale est définie par `app/models/schemas.py` (`TicketResponse
 
 ## Données & persistance
 
-Le dossier `app/data/` contient les ressources locales (ex. `faq.txt`). La FAQ est indexée par ChromaDB, dans le dossier temporaire du serveur, à la première réclamation ; le modèle d'embeddings est téléchargé à ce moment-là.
+Le dossier `app/data/` contient les ressources locales (ex. `faq.txt`). La FAQ est indexée par ChromaDB, en mémoire, à la première réclamation ; le modèle d'embeddings est téléchargé à ce moment-là.
 
 Chaque réclamation est enregistrée dans la table `smarthelp.tickets` : textes, statut, confiance, explication et date. Les photos et les fichiers audio ne sont pas conservés.
 
